@@ -69,3 +69,45 @@ export async function optimizeStoredProductImages(): Promise<number> {
   }
   return done
 }
+
+// ── Foto de perfil de la profesional ─────────────────────────────────────────
+// Va en JPEG (no WebP) porque también es la vista previa al compartir el sitio (og:image), y WhatsApp
+// no siempre muestra WebP. En la web se ve a ~450 px de ancho: 900 px cubre pantallas retina.
+const PROFILE_SIZE = 900
+const PROFILE_QUALITY = 80
+
+function decodeDataUrl(dataUrl: string): Buffer {
+  return Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64')
+}
+
+/** Foto de perfil liviana y sin metadatos (EXIF/GPS); null si no se pudo procesar (se guarda tal cual). */
+export async function optimizeProfilePhoto(dataUrl: string): Promise<string | null> {
+  try {
+    const out = await sharp(decodeDataUrl(dataUrl))
+      .rotate()
+      .resize({ width: PROFILE_SIZE, height: PROFILE_SIZE, fit: 'inside', withoutEnlargement: true })
+      .jpeg({ quality: PROFILE_QUALITY, mozjpeg: true })
+      .toBuffer()
+    const optimized = `data:image/jpeg;base64,${out.toString('base64')}`
+    return optimized.length < dataUrl.length ? optimized : dataUrl
+  } catch (err) {
+    console.error('[product-images] no se pudo optimizar la foto de perfil', err)
+    return null
+  }
+}
+
+/** La foto de perfil subida antes de optimizarlas (grande o con EXIF) se optimiza una vez al arrancar. */
+export async function optimizeStoredProfilePhotos(): Promise<number> {
+  const professionals = await prisma.professional.findMany({ where: { photoUrl: { not: null } }, select: { id: true, photoUrl: true } })
+  let done = 0
+  for (const p of professionals) {
+    if (!p.photoUrl) continue
+    const meta = await sharp(decodeDataUrl(p.photoUrl)).metadata().catch(() => null)
+    if (!meta || ((meta.width ?? 0) <= PROFILE_SIZE && (meta.height ?? 0) <= PROFILE_SIZE && !meta.exif)) continue
+    const optimized = await optimizeProfilePhoto(p.photoUrl)
+    if (!optimized || optimized === p.photoUrl) continue
+    await prisma.professional.update({ where: { id: p.id }, data: { photoUrl: optimized } })
+    done++
+  }
+  return done
+}

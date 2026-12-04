@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express'
 import bcrypt from 'bcrypt'
 import { z } from 'zod'
+import { optimizeProfilePhoto } from '../../lib/product-images.js'
 import { prisma } from '../../lib/prisma.js'
 import { fail, ok } from '../../lib/response.js'
 
@@ -46,9 +47,11 @@ export async function updateProfessional(req: Request, res: Response): Promise<v
     return
   }
 
+  // La foto llega desde el celular: se achica y se le quitan los metadatos (si falla, se guarda tal cual).
+  const photoUrl = parsed.data.photoUrl ? ((await optimizeProfilePhoto(parsed.data.photoUrl)) ?? parsed.data.photoUrl) : parsed.data.photoUrl
   const updated = await prisma.professional.update({
     where: { id: professionalId },
-    data: parsed.data,
+    data: { ...parsed.data, ...(photoUrl !== undefined ? { photoUrl } : {}) },
   })
   ok(res, { id: updated.id, name: updated.name, email: updated.email, phone: updated.phone, photoUrl: updated.photoUrl })
 }
