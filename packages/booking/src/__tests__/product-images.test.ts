@@ -4,7 +4,7 @@ import sharp from 'sharp'
 vi.mock('../lib/prisma.js', () => ({ prisma: prismaMock }))
 
 import { prismaMock, resetMocks } from './helpers/prisma-mock.js'
-import { optimizeImageDataUrl, optimizeStoredProductImages, productImageFields } from '../lib/product-images.js'
+import { optimizeImageDataUrl, optimizeProfilePhoto, optimizeStoredProductImages, optimizeStoredProfilePhotos, productImageFields } from '../lib/product-images.js'
 import { serializeProduct } from '../lib/products.js'
 
 /** Foto "de celular": 3000×2000 JPEG con ruido (no se comprime sola) y EXIF con orientación. */
@@ -71,3 +71,21 @@ describe('serializeProduct', () => {
     expect(serializeProduct({ ...base, imageThumbData: null }).thumbUrl).toBe('/api/products/p1/image?v=1000')
   })
 })
+
+describe('profile photo', () => {
+  it('becomes a JPEG of at most 900 px, rotated and without EXIF', async () => {
+    const result = await optimizeProfilePhoto(await phonePhoto())
+    const meta = await decode(result!)
+    expect(meta.format).toBe('jpeg')
+    expect([meta.width, meta.height]).toEqual([600, 900])
+    expect(meta.exif).toBeUndefined()
+  }, 20_000)
+
+  it('optimizes a stored big photo once; an already small one is left alone', async () => {
+    const small = await optimizeProfilePhoto(await phonePhoto())
+    prismaMock.professional.findMany.mockResolvedValue([{ id: 'a', photoUrl: await phonePhoto() }, { id: 'b', photoUrl: small }])
+    expect(await optimizeStoredProfilePhotos()).toBe(1)
+    expect(prismaMock.professional.update.mock.calls[0][0].where).toEqual({ id: 'a' })
+  }, 20_000)
+})
+

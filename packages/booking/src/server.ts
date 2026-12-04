@@ -3,7 +3,7 @@ import { runNotificationsJob } from './jobs/notifications.job.js'
 import { runWithAuditContext } from './lib/audit-context.js'
 import { purgeExpiredAuditLogs } from './lib/prisma.js'
 import { purgeExpiredSensitiveData } from './lib/event-registrations.js'
-import { optimizeStoredProductImages } from './lib/product-images.js'
+import { optimizeStoredProductImages, optimizeStoredProfilePhotos } from './lib/product-images.js'
 
 const port = Number(process.env.PORT ?? 3001)
 const NOTIFICATIONS_JOB_INTERVAL_MS = 15 * 60 * 1000
@@ -42,6 +42,9 @@ runEventDataRetention()
 setInterval(runEventDataRetention, AUDIT_RETENTION_JOB_INTERVAL_MS)
 
 // Fotos de la vitrina subidas antes de US-124: se optimizan una vez al arrancar.
-runWithAuditContext({ actorType: 'system', source: 'job:optimize-product-images' }, optimizeStoredProductImages)
-  .then((count) => count > 0 && console.log(`[product-images] ${count} fotos de la vitrina optimizadas`))
+runWithAuditContext({ actorType: 'system', source: 'job:optimize-product-images' }, async () => [await optimizeStoredProductImages(), await optimizeStoredProfilePhotos()])
+  .then(([products, profiles]) => {
+    if (products > 0) console.log(`[product-images] ${products} fotos de la vitrina optimizadas`)
+    if (profiles > 0) console.log(`[product-images] ${profiles} fotos de perfil optimizadas`)
+  })
   .catch((err) => console.error('[product-images] optimization job failed', err))
