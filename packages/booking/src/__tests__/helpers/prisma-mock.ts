@@ -9,6 +9,7 @@ export const prismaMock = {
     update: vi.fn(),
   },
   professional: {
+    findMany: vi.fn(),
     findUnique: vi.fn(),
     update: vi.fn(),
   },
