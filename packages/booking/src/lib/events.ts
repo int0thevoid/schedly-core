@@ -113,6 +113,8 @@ export const eventConfigSchema = z.object({
   holdHours: z.number().int().min(1).max(24 * 14).default(24),
   registrationClosesAt: isoDate.nullable().default(null),
   waitlistEnabled: z.boolean().default(false),
+  /** La web muestra un aviso emergente con la imagen del evento (US-125). */
+  promoPopup: z.boolean().default(false),
 
   fields: z.array(fieldSchema).max(150).default([]),
   consents: z.array(consentSchema).max(30).default([]),

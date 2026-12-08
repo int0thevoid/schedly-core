@@ -87,6 +87,7 @@ describe('event config', () => {
     expect(c.holdHours).toBe(24)
     expect(c.fields).toEqual([])
     expect(c.documents.cancellation).toBe('')
+    expect(c.promoPopup).toBe(false)
   })
 
   it('lists what blocks publishing', () => {
@@ -289,5 +290,6 @@ describe('publicAvailability (fix: mostrar «Quedan X cupos» solo con N o menos
 
   it('public config never carries the total capacity', () => {
     expect(publicEventConfig(CONFIG, NOW).capacity).toBeNull()
+    expect(publicEventConfig({ ...CONFIG, promoPopup: true }, NOW).promoPopup).toBe(true)
   })
 })
