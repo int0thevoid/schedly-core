@@ -4,6 +4,11 @@ import { prisma } from '../../lib/prisma.js'
 import { fail, ok } from '../../lib/response.js'
 import { DEFAULT_MODIFY_DEADLINE_HOURS, recomputeFutureTokenExpiry } from '../../lib/modify-deadline.js'
 
+/** Recordatorio por WhatsApp (US-126). Marcadores: {saludo}, {paciente}, {cuando}; el panel los completa. */
+const DEFAULT_WHATSAPP_REMINDER_TEMPLATE =
+  'Hola, {saludo}. Escribo para saber si confirma la hora de {paciente} {cuando}. ' +
+  'De confirmar, favor enviar el comprobante hoy a más tardar a las 20:00 hrs.\n¡Saludos!'
+
 const updateSchema = z.object({
   bookingWindowWeeks: z.number().int().min(1).max(52).optional(),
   minAdvanceBusinessDays: z.number().int().min(0).max(168).optional(),
@@ -15,7 +20,14 @@ const updateSchema = z.object({
   dailyDigestTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'dailyDigestTime must be HH:MM').optional(),
   cashPaymentEnabled: z.boolean().optional(),
   modifyDeadlineHours: z.number().int().min(0).max(72).optional(),
+  // Vacío = volver a la plantilla por defecto.
+  whatsappReminderTemplate: z.string().max(2000).optional(),
 })
+
+/** Configuración del panel: la pública más lo que solo usa la profesional. */
+function serializeAdminConfig(p: Parameters<typeof serializeConfig>[0] & { whatsappReminderTemplate: string | null }) {
+  return { ...serializeConfig(p), whatsappReminderTemplate: p.whatsappReminderTemplate || DEFAULT_WHATSAPP_REMINDER_TEMPLATE }
+}
 
 function serializeConfig(p: {
   bookingWindowWeeks: number
@@ -60,7 +72,7 @@ export async function getConfig(req: Request, res: Response): Promise<void> {
     fail(res, 'Professional not found', 404)
     return
   }
-  ok(res, serializeConfig(professional))
+  ok(res, serializeAdminConfig(professional))
 }
 
 export async function updateConfig(req: Request, res: Response): Promise<void> {
@@ -81,12 +93,13 @@ export async function updateConfig(req: Request, res: Response): Promise<void> {
     return
   }
 
+  const { whatsappReminderTemplate, ...rest } = parsed.data
   const updated = await prisma.professional.update({
     where: { id: professionalId },
-    data: parsed.data,
+    data: { ...rest, ...(whatsappReminderTemplate !== undefined ? { whatsappReminderTemplate: whatsappReminderTemplate.trim() || null } : {}) },
   })
   if (parsed.data.modifyDeadlineHours !== undefined && parsed.data.modifyDeadlineHours !== professional.modifyDeadlineHours) {
     await recomputeFutureTokenExpiry(professionalId, parsed.data.modifyDeadlineHours)
   }
-  ok(res, serializeConfig(updated))
+  ok(res, serializeAdminConfig(updated))
 }
