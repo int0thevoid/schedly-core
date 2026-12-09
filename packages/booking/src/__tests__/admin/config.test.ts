@@ -198,3 +198,23 @@ describe('PATCH /api/admin/config', () => {
     expect(res.status).toBe(400)
   })
 })
+
+describe('WhatsApp reminder template (US-126)', () => {
+  it('admin config returns the default template; the public config does not include it', async () => {
+    prismaMock.professional.findUnique.mockResolvedValue({ ...PROFESSIONAL, whatsappReminderTemplate: null })
+    const admin = await request(app).get('/api/admin/config').set('Cookie', `auth_token=${token()}`)
+    expect(admin.body.data.whatsappReminderTemplate).toContain('{cuando}')
+    const pub = await request(app).get('/api/config')
+    expect(pub.body.data.whatsappReminderTemplate).toBeUndefined()
+  })
+
+  it('saves a custom template; an empty one goes back to the default', async () => {
+    prismaMock.professional.findUnique.mockResolvedValue(PROFESSIONAL)
+    prismaMock.professional.update.mockImplementation(({ data }: { data: Record<string, unknown> }) => ({ ...PROFESSIONAL, ...data }))
+    const res = await request(app).patch('/api/admin/config').set('Cookie', `auth_token=${token()}`).send({ whatsappReminderTemplate: ' Hola {paciente} ' })
+    expect(prismaMock.professional.update.mock.calls[0][0].data.whatsappReminderTemplate).toBe('Hola {paciente}')
+    expect(res.body.data.whatsappReminderTemplate).toBe('Hola {paciente}')
+    await request(app).patch('/api/admin/config').set('Cookie', `auth_token=${token()}`).send({ whatsappReminderTemplate: '   ' })
+    expect(prismaMock.professional.update.mock.calls[1][0].data.whatsappReminderTemplate).toBeNull()
+  })
+})
